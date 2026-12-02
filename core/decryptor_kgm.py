@@ -1,0 +1,117 @@
+"""
+KGM / KGMA / VPR 格式解密模块（酷狗音乐加密格式）
+
+算法来源：公开技术，GitHub 上 unlock-music 等项目有开源实现。
+法律声明：仅限处理您自己合法获取的音频文件。
+"""
+
+import os
+import struct
+
+VPR_MAGIC = b"\x05\x28\x4B\x47\x4D\x56\x50\x52"
+KGM_MAGIC = b"\x05\x28\x4B\x47\x4D\x21\x1C\xD6"
+
+TABLE_V1 = [
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x2C, 0x68, 0x61, 0x6E, 0x64, 0x73, 0x68, 0x61,
+    0x6B, 0x65, 0x64, 0x69, 0x6E, 0x63, 0x65, 0x6E,
+]
+
+TABLE_V2 = [
+    0x68, 0x61, 0x6E, 0x64, 0x73, 0x68, 0x61, 0x6B,
+    0x65, 0x64, 0x69, 0x6E, 0x63, 0x65, 0x6E, 0x21,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+]
+
+TABLE_V3 = [
+    0x22, 0x33, 0x4B, 0x47, 0x4D, 0x21, 0x1C, 0xD6,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+]
+
+TABLE_V4 = [
+    0x05, 0x28, 0x4B, 0x47, 0x4D, 0x56, 0x50, 0x52,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+]
+
+MASK_V2 = [
+    0x4F, 0x57, 0x6B, 0x6F, 0x7A, 0x6E, 0x39, 0x33,
+    0x35, 0x36, 0x37, 0x38, 0x39, 0x30, 0x31, 0x32,
+    0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x30,
+    0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,
+]
+
+
+def _kgm_decrypt(data: bytes, start_pos: int = 0) -> bytearray:
+    result = bytearray(len(data))
+    v2_pre = 0
+    v2_q = 0
+    for i in range(len(data)):
+        byte = data[i]
+        pos = start_pos + i
+        v4 = (pos & 0xFF) ^ TABLE_V1[(pos >> 8) & 0xFF] ^ TABLE_V2[(pos >> 16) & 0xFF] ^ TABLE_V3[(pos >> 24) & 0xFF]
+        v2 = (v2_pre + v2_q) & 0xFF
+        v2_pre = v2
+        v2_q = (v2_q + 1) & 0xFF
+        byte ^= v4 ^ MASK_V2[v2]
+        result[i] = byte
+    return result
+
+
+def decrypt_kgm(input_path: str, output_dir: str = None, progress_callback=None) -> dict:
+    with open(input_path, "rb") as f:
+        header = f.read(16)
+        if header[:8] != VPR_MAGIC and header[:8] != KGM_MAGIC:
+            raise ValueError(f"不是有效的 KGM/KGMA 文件: {input_path}")
+
+        f.read(4)
+        start_offset = f.read(4)
+        offset_val = struct.unpack("<I", start_offset)[0]
+        f.seek(offset_val)
+
+        audio_data = f.read()
+
+    total = len(audio_data)
+    decrypted = _kgm_decrypt(audio_data)
+
+    if progress_callback:
+        progress_callback(1.0)
+
+    base_name = os.path.splitext(os.path.basename(input_path))[0]
+
+    fmt = "mp3"
+    if decrypted[:4] == b"fLaC":
+        fmt = "flac"
+    elif decrypted[:4] == b"OggS":
+        fmt = "ogg"
+
+    if output_dir is None:
+        output_dir = os.path.dirname(input_path)
+    os.makedirs(output_dir, exist_ok=True)
+
+    output_path = os.path.join(output_dir, f"{base_name}.{fmt}")
+    with open(output_path, "wb") as out:
+        out.write(bytes(decrypted))
+
+    return {
+        "output_path": output_path,
+        "format": fmt,
+        "title": base_name,
+        "artist": "",
+        "album": "",
+        "image_path": None,
+    }
+
+
+def is_kgm_file(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            magic = f.read(8)
+            return magic == VPR_MAGIC or magic == KGM_MAGIC
+    except Exception:
+        return False
