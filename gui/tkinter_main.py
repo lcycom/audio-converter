@@ -124,6 +124,18 @@ class TkMainWindow:
         tk.Checkbutton(decrypt_frame, text="解密后同时转换格式",
                        variable=self.also_convert_var).grid(row=0, column=col, padx=10)
 
+        meta_frame = tk.LabelFrame(self.root, text="元数据选项")
+        meta_frame.pack(fill=tk.X, padx=5, pady=3)
+        self.online_fetch_var = tk.BooleanVar(value=False)
+        self.fetch_image_var = tk.BooleanVar(value=True)
+        self.fetch_lyrics_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(meta_frame, text="🌐 元数据不足时联网查找补全",
+                       variable=self.online_fetch_var).pack(side=tk.LEFT, padx=5)
+        tk.Checkbutton(meta_frame, text="📷 嵌入封面图片",
+                       variable=self.fetch_image_var).pack(side=tk.LEFT, padx=5)
+        tk.Checkbutton(meta_frame, text="📝 嵌入歌词",
+                       variable=self.fetch_lyrics_var).pack(side=tk.LEFT, padx=5)
+
         action_frame = tk.Frame(self.root)
         action_frame.pack(fill=tk.X, padx=5, pady=5)
         self.start_btn = tk.Button(
@@ -165,7 +177,11 @@ class TkMainWindow:
     def _add_files(self):
         files = filedialog.askopenfilenames(
             title="选择音频文件",
-            filetypes=[("音频文件", "*.mp3 *.flac *.wav *.ogg *.aac *.m4a *.ncm *.kgm *.qmc0 *.mgg *.mflac"),
+            filetypes=[("音频文件", "*.mp3 *.flac *.wav *.ogg *.aac *.m4a *.wma *.aiff "
+                                 "*.ncm *.kgm *.kgma *.vpr "
+                                 "*.qmc0 *.qmc3 *.qmc4 *.qmc6 *.qmcflac *.qmcogg "
+                                 "*.mgg *.mgg1 *.mflac *.mflac0 *.mflac1 "
+                                 "*.kwm *.kwe *.xm *.xami *.migu *.miguflac *.migump3"),
                        ("所有文件", "*.*")]
         )
         for f in files:
@@ -216,6 +232,9 @@ class TkMainWindow:
 
         enabled = [n for n, v in self.decrypt_vars.items() if v.get()]
         also_convert = self.also_convert_var.get()
+        online_fetch = self.online_fetch_var.get()
+        fetch_image = self.fetch_image_var.get()
+        fetch_lyrics = self.fetch_lyrics_var.get()
 
         self._processing = True
         self._stop_flag = False
@@ -225,7 +244,8 @@ class TkMainWindow:
 
         threading.Thread(
             target=self._process_thread,
-            args=(items, output_format, bitrate, enabled, also_convert),
+            args=(items, output_format, bitrate, enabled, also_convert,
+                  online_fetch, fetch_image, fetch_lyrics),
             daemon=True
         ).start()
 
@@ -233,7 +253,8 @@ class TkMainWindow:
         self._stop_flag = True
         self._log("正在停止...")
 
-    def _process_thread(self, items, output_format, bitrate, enabled, also_convert):
+    def _process_thread(self, items, output_format, bitrate, enabled, also_convert,
+                        online_fetch=False, fetch_image=True, fetch_lyrics=True):
         for idx, item in enumerate(items):
             if self._stop_flag:
                 break
@@ -257,7 +278,13 @@ class TkMainWindow:
 
                 if is_encrypted_file(path):
                     self.root.after(0, lambda n=name: self._log(f"[解密] {n}"))
-                    result = decrypt_file(path, out_dir, enabled_decryptors=enabled)
+                    result = decrypt_file(
+                        path, out_dir,
+                        enabled_decryptors=enabled,
+                        online_fetch=online_fetch,
+                        fetch_image=fetch_image,
+                        fetch_lyrics=fetch_lyrics,
+                    )
                     out_path = result["output_path"]
 
                     if also_convert:

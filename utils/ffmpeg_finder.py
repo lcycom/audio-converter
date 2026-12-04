@@ -7,6 +7,13 @@ from typing import Optional
 
 
 def find_ffmpeg() -> Optional[str]:
+    if hasattr(sys, "_MEIPASS"):
+        for name in ("ffmpeg", "ffmpeg.exe"):
+            for subdir in ("", "bin"):
+                path = os.path.join(sys._MEIPASS, subdir, name) if subdir else os.path.join(sys._MEIPASS, name)
+                if os.path.isfile(path):
+                    return path
+
     if os.name == "nt":
         names = ["ffmpeg.exe", "ffmpeg"]
     else:
@@ -29,10 +36,24 @@ def find_ffmpeg() -> Optional[str]:
         if os.path.isfile(path):
             return os.path.abspath(path)
 
+    try:
+        import imageio_ffmpeg
+        ff_pkg = imageio_ffmpeg.get_ffmpeg_exe()
+        if ff_pkg and os.path.isfile(ff_pkg):
+            return ff_pkg
+    except Exception:
+        pass
+
     return None
 
 
 def find_ffprobe() -> Optional[str]:
+    if hasattr(sys, "_MEIPASS"):
+        for name in ("ffprobe", "ffprobe.exe"):
+            path = os.path.join(sys._MEIPASS, name)
+            if os.path.isfile(path):
+                return path
+
     if os.name == "nt":
         names = ["ffprobe.exe", "ffprobe"]
     else:

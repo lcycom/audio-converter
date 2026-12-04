@@ -5,9 +5,26 @@
 ## 功能
 
 - **音频格式转换**：MP3 / FLAC / WAV / OGG / AAC / M4A / WMA / AIFF 互转
-- **加密格式解密**：NCM(网易云) / KGM·KGMA·VPR(酷狗) / QMC·MGG·MFLAC(QQ音乐)
+- **加密格式解密**：支持 6 大平台所有已知加密格式（见下表）
+- **完整元数据**：解密后自动写入标题/艺术家/专辑/年份/音轨号/封面图片到输出文件
 - **批量处理**：拖拽导入、批量转换/解密
 - **跨平台**：Windows / macOS / Linux
+
+### 支持的加密格式（全平台）
+
+| 平台 | 格式 | 扩展名 | 元数据 |
+|------|------|--------|--------|
+| 网易云音乐 | NCM | .ncm | ✅ 完整(标题/艺术家/专辑/年份/封面) |
+| 酷狗音乐 | KGM/KGMA/VPR | .kgm .kgma .vpr | ⚠ 基本 |
+| QQ音乐 | QMC旧版 | .qmc0 .qmc3 .qmc4 .qmc6 .qmc2 | ⚠ 基本 |
+| QQ音乐 | QMC FLAC/OGG | .qmcflac .qmcogg | ⚠ 基本 |
+| QQ音乐 | MGG系列 | .mgg .mgg1 .mgg0 | ⚠ 基本 |
+| QQ音乐 | MFLAC系列 | .mflac .mflac0 .mflac1 .mflac2 | ⚠ 基本 |
+| 酷我音乐 | KWM/KWE | .kwm .kwe | ⚠ 基本 |
+| 虾米音乐 | XM/XAMI | .xm .xami | ⚠ 基本 |
+| 咪咕音乐 | MIGU | .migu .miguflac .migump3 | ⚠ 基本 |
+
+> NCM 元数据最完整（文件内嵌 JSON + 封面图片），其他平台加密文件通常不含元数据。
 
 ---
 
