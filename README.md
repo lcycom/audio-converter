@@ -86,25 +86,94 @@ python main.py --cli input.ncm -f mp3   # 命令行模式
 
 ---
 
-## 打包
+## 打包成单文件可执行文件（完全离线，无需安装）
 
-### Windows 单 exe
+打包后的单文件内嵌 FFmpeg 和所有依赖，用户无需安装 Python 或任何其他东西，直接双击即可运行。
+
+### 方式一：GitHub Actions 自动打包（推荐，零环境要求）
+
+1. 将本仓库推送到 GitHub
+2. 打标签触发自动打包：`git tag v1.0 && git push origin v1.0`
+3. 或在 GitHub 仓库页面 → Actions → "多平台打包" → Run workflow 手动触发
+4. 打包完成后在 Actions → 对应运行 → Artifacts 下载：
+   - `AudioConverter-windows-x64.exe` — Windows 单文件
+   - `AudioConverter-linux-x64` — Linux x64 单文件
+   - `AudioConverter-macos` — macOS 单文件
+
+> GitHub Actions 在 GitHub 的 Windows/Linux/macOS 云服务器上原生运行，不依赖你本地环境。
+
+### 方式二：本地打包（需要在对应平台电脑上操作）
+
+#### Windows 打包（生成 .exe）
+
 ```bash
+# 1. 安装 Python 3.10+ (https://python.org)
+# 2. 克隆仓库
+git clone https://atomgit.com/lcy20150814/audio-converter.git
+cd audio-converter
+
+# 3. 安装依赖
+pip install -r requirements.txt
+
+# 4. 下载 FFmpeg 放到 bin/ 目录
+#    从 https://www.gyan.dev/ffmpeg/builds/ 下载 ffmpeg-release-essentials.zip
+#    解压后将 ffmpeg.exe 复制到 bin/ffmpeg.exe
+#    或直接运行: python -c "import imageio_ffmpeg,shutil;shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),'bin/ffmpeg.exe')"
+
+# 5. 打包
 python build_windows.py
-# 输出: dist/AudioConverter.exe (~60-80MB)
+
+# 6. 完成！
+#    输出: dist/AudioConverter.exe (~190MB)
+#    双击即可运行，无需安装任何东西
 ```
 
-### macOS .app
-```bash
-python build_macos.py
-# 输出: dist/AudioConverter.app
-```
+#### Linux 打包
 
-### Linux 单文件
 ```bash
+# 1. 安装 Python 3.10+ 和 pip
+# 2. 克隆仓库
+git clone https://atomgit.com/lcy20150814/audio-converter.git
+cd audio-converter
+
+# 3. 安装依赖
+pip install -r requirements.txt
+
+# 4. 获取 FFmpeg
+python -c "import imageio_ffmpeg,shutil;shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),'bin/ffmpeg');import os;os.chmod('bin/ffmpeg',0o755)"
+
+# 5. 打包
 python build_linux.py
-# 输出: dist/AudioConverter
+
+# 6. 完成！
+#    输出: dist/AudioConverter (~190MB)
+#    直接运行: ./dist/AudioConverter
 ```
+
+#### macOS 打包
+
+```bash
+# 1. 安装 Python 3.10+ (brew install python 或从 python.org 下载)
+# 2. 克隆仓库
+git clone https://atomgit.com/lcy20150814/audio-converter.git
+cd audio-converter
+
+# 3. 安装依赖
+pip install -r requirements.txt
+
+# 4. 获取 FFmpeg
+python -c "import imageio_ffmpeg,shutil;shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),'bin/ffmpeg');import os;os.chmod('bin/ffmpeg',0o755)"
+
+# 5. 打包
+python build_macos.py
+
+# 6. 完成！
+#    输出: dist/AudioConverter (~190MB)
+#    运行: ./dist/AudioConverter
+```
+
+> **注意**：PyInstaller 不支持交叉编译，必须在目标平台上打包。
+> 即 Windows exe 必须在 Windows 上打包，macOS 版必须在 macOS 上打包。
 
 ---
 
