@@ -9,6 +9,9 @@ import os
 import sys
 import subprocess
 
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 APP_NAME = "AudioConverter"
 ENTRY = "main.py"
 ICON = os.path.join("assets", "icon.ico")
