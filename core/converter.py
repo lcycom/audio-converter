@@ -38,8 +38,17 @@ SAMPLE_RATE_PRESETS = [
 
 def find_ffmpeg(ffmpeg_path: str = None) -> Optional[str]:
     """查找 FFmpeg 可执行文件"""
+    import sys as _sys
+
     if ffmpeg_path and os.path.isfile(ffmpeg_path):
         return ffmpeg_path
+
+    if hasattr(_sys, "_MEIPASS"):
+        for name in ("ffmpeg", "ffmpeg.exe"):
+            for sub in ("", "bin"):
+                p = os.path.join(_sys._MEIPASS, sub, name) if sub else os.path.join(_sys._MEIPASS, name)
+                if os.path.isfile(p):
+                    return p
 
     for name in ("ffmpeg", "ffmpeg.exe"):
         try:
@@ -58,6 +67,14 @@ def find_ffmpeg(ffmpeg_path: str = None) -> Optional[str]:
     bundled_exe = bundled + ".exe"
     if os.path.isfile(bundled_exe):
         return os.path.abspath(bundled_exe)
+
+    try:
+        import imageio_ffmpeg
+        ff_pkg = imageio_ffmpeg.get_ffmpeg_exe()
+        if ff_pkg and os.path.isfile(ff_pkg):
+            return ff_pkg
+    except Exception:
+        pass
 
     return None
 
