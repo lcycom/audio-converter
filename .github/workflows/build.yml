@@ -1,0 +1,74 @@
+name: 多平台打包
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x64
+            artifact: AudioConverter-linux-x64
+          - os: windows-latest
+            name: windows-x64
+            artifact: AudioConverter-windows-x64.exe
+          - os: macos-latest
+            name: macos
+            artifact: AudioConverter-macos
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装依赖
+        run: |
+          pip install -r requirements.txt
+          pip install imageio-ffmpeg
+
+      - name: 下载 FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p bin
+          python -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), 'bin/ffmpeg')"
+          chmod +x bin/ffmpeg
+
+      - name: 下载 FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p bin
+          python -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), 'bin/ffmpeg.exe')"
+
+      - name: 下载 FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p bin
+          python -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), 'bin/ffmpeg')"
+          chmod +x bin/ffmpeg
+
+      - name: 打包 (Linux)
+        if: runner.os == 'Linux'
+        run: python build_linux.py
+
+      - name: 打包 (Windows)
+        if: runner.os == 'Windows'
+        run: python build_windows.py
+
+      - name: 打包 (macOS)
+        if: runner.os == 'macOS'
+        run: python build_macos.py
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/AudioConverter*
