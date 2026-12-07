@@ -44,22 +44,47 @@ class WorkerSignals(QObject):
 
 
 class ConvertWorker(QThread):
-    def __init__(self, tasks):
+    def __init__(self, tasks, worker_count=1):
         super().__init__()
         self.tasks = tasks
+        self.worker_count = max(1, worker_count)
         self.signals = WorkerSignals()
         self._stop = False
 
     def run(self):
-        for idx, task in enumerate(self.tasks):
-            if self._stop:
-                break
-            try:
-                result = self._process(idx, task)
-                out = result.get("output_path", "")
-                self.signals.finished.emit(idx, True, out)
-            except Exception as e:
-                self.signals.finished.emit(idx, False, str(e))
+        if self.worker_count <= 1:
+            for idx, task in enumerate(self.tasks):
+                if self._stop:
+                    break
+                try:
+                    result = self._process(idx, task)
+                    out = result.get("output_path", "")
+                    self.signals.finished.emit(idx, True, out)
+                except Exception as e:
+                    self.signals.finished.emit(idx, False, str(e))
+        else:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            with ThreadPoolExecutor(max_workers=self.worker_count) as executor:
+                futures = {}
+                for idx, task in enumerate(self.tasks):
+                    if self._stop:
+                        break
+                    fut = executor.submit(self._process_safe, idx, task)
+                    futures[fut] = idx
+                for future in as_completed(futures):
+                    idx = futures[future]
+                    try:
+                        result = future.result()
+                        out = result.get("output_path", "")
+                        self.signals.finished.emit(idx, True, out)
+                    except Exception as e:
+                        self.signals.finished.emit(idx, False, str(e))
+
+    def _process_safe(self, idx, task):
+        try:
+            return self._process(idx, task)
+        except Exception as e:
+            return {"output_path": "", "error": str(e)}
 
     def _process(self, idx, task):
         input_path = task["input_path"]
@@ -74,6 +99,9 @@ class ConvertWorker(QThread):
                 input_path, output_dir,
                 progress_callback=lambda p: self.signals.progress.emit(idx, p),
                 enabled_decryptors=task.get("enabled_decryptors"),
+                online_fetch=task.get("online_fetch", False),
+                fetch_image=task.get("fetch_image", True),
+                fetch_lyrics=task.get("fetch_lyrics", True),
             )
             decrypted_path = result["output_path"]
 
@@ -247,6 +275,44 @@ class MainWindow(QMainWindow):
         decrypt_layout.addStretch()
         main_layout.addWidget(decrypt_group)
 
+        meta_group = QGroupBox("元数据选项")
+        meta_layout = QHBoxLayout(meta_group)
+        self.chk_online_fetch = QCheckBox("🌐 元数据不足时联网查找补全")
+        self.chk_online_fetch.setChecked(False)
+        self.chk_online_fetch.setToolTip(
+            "解密后若标题/艺术家/专辑/封面/歌词缺失，\n"
+            "自动通过网易云音乐公开API搜索补全并嵌入输出文件。\n"
+            "需要联网，仅用于个人元数据补全。"
+        )
+        self.chk_fetch_image = QCheckBox("📷 嵌入封面图片")
+        self.chk_fetch_image.setChecked(True)
+        self.chk_fetch_lyrics = QCheckBox("📝 嵌入歌词")
+        self.chk_fetch_lyrics.setChecked(True)
+        meta_layout.addWidget(self.chk_online_fetch)
+        meta_layout.addWidget(self.chk_fetch_image)
+        meta_layout.addWidget(self.chk_fetch_lyrics)
+        meta_layout.addStretch()
+        main_layout.addWidget(meta_group)
+
+        parallel_group = QGroupBox("并行处理")
+        parallel_layout = QHBoxLayout(parallel_group)
+        parallel_layout.addWidget(QLabel("并行进程数:"))
+        self.combo_workers = QComboBox()
+        import multiprocessing as _mp
+        max_cpu = _mp.cpu_count()
+        for i in range(1, max(max_cpu + 1, 5)):
+            if i == 1:
+                self.combo_workers.addItem("1 (单进程)")
+            elif i == max_cpu:
+                self.combo_workers.addItem(f"{i} (CPU核心数)")
+            else:
+                self.combo_workers.addItem(str(i))
+        self.combo_workers.setCurrentText(str(max_cpu) if max_cpu <= 4 else "4")
+        parallel_layout.addWidget(self.combo_workers)
+        parallel_layout.addWidget(QLabel("💡 多进程并行处理多个文件，加速批量转换"))
+        parallel_layout.addStretch()
+        main_layout.addWidget(parallel_group)
+
         action_layout = QHBoxLayout()
         self.btn_start = QPushButton("▶ 开始处理")
         self.btn_start.setStyleSheet(
@@ -306,8 +372,11 @@ class MainWindow(QMainWindow):
         files, _ = QFileDialog.getOpenFileNames(
             self, "选择音频文件", "",
             "音频文件 (*.mp3 *.flac *.wav *.ogg *.aac *.m4a *.wma *.aiff "
-            "*.ncm *.kgm *.kgma *.vpr *.qmc0 *.qmc3 *.qmcflac *.mgg *.mflac "
-            "*.mgg1 *.mflac1);;所有文件 (*)"
+            "*.ncm *.kgm *.kgma *.vpr "
+            "*.qmc0 *.qmc3 *.qmc4 *.qmc6 *.qmc2 *.qmcflac *.qmcogg "
+            "*.mgg *.mgg1 *.mgg0 *.mflac *.mflac0 *.mflac1 *.mflac2 "
+            "*.kwm *.kwe *.xm *.xami *.migu *.miguflac *.migump3 "
+            ");;所有文件 (*)"
         )
         if files:
             self._add_file_list(files)
@@ -392,6 +461,9 @@ class MainWindow(QMainWindow):
                 return
 
         also_convert = self.chk_also_convert.isChecked()
+        online_fetch = self.chk_online_fetch.isChecked()
+        fetch_image = self.chk_fetch_image.isChecked()
+        fetch_lyrics = self.chk_fetch_lyrics.isChecked()
 
         self.tasks = []
         for row in range(self.table.rowCount()):
@@ -407,6 +479,9 @@ class MainWindow(QMainWindow):
                 "sample_rate": sample_rate,
                 "enabled_decryptors": enabled_decryptors,
                 "also_convert": also_convert,
+                "online_fetch": online_fetch,
+                "fetch_image": fetch_image,
+                "fetch_lyrics": fetch_lyrics,
             })
 
         self.btn_start.setEnabled(False)
@@ -414,7 +489,8 @@ class MainWindow(QMainWindow):
         self.log_text.clear()
         self.log_text.append("========== 开始处理 ==========")
 
-        self.worker = ConvertWorker(self.tasks)
+        worker_count = int(self.combo_workers.currentText().split()[0])
+        self.worker = ConvertWorker(self.tasks, worker_count)
         self.worker.signals.progress.connect(self._on_progress)
         self.worker.signals.finished.connect(self._on_finished)
         self.worker.signals.log.connect(self._on_log)
