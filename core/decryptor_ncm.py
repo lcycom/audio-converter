@@ -129,15 +129,31 @@ def decrypt_ncm(input_path: str, output_dir: str = None, progress_callback=None)
     base_name = os.path.splitext(os.path.basename(input_path))[0]
     title = meta_json.get("musicName", base_name)
     artist = ",".join(
-        a.get("name", "") for a in meta_json.get("artist", [])
+        a.get("name", "") for a in meta_json.get("artist", []) if a.get("name")
     ) if isinstance(meta_json.get("artist"), list) else ""
     album = meta_json.get("album", "")
+    album_artist = ""
+    if isinstance(meta_json.get("albumArtist"), list):
+        album_artist = ",".join(a.get("name", "") for a in meta_json["albumArtist"] if a.get("name"))
+    elif isinstance(meta_json.get("albumArtist"), str):
+        album_artist = meta_json["albumArtist"]
+    year = ""
+    if meta_json.get("publishTime"):
+        try:
+            year = str(meta_json["publishTime"])[:4]
+        except Exception:
+            pass
+    track_number = str(meta_json.get("musicId", ""))
+    genre = ",".join(
+        g.get("name", "") for g in meta_json.get("genre", []) if g.get("name")
+    ) if isinstance(meta_json.get("genre"), list) else ""
 
     if output_dir is None:
         output_dir = os.path.dirname(input_path)
     os.makedirs(output_dir, exist_ok=True)
 
     safe_title = title.rsplit(".", 1)[0] if "." in title else title
+    safe_title = safe_name_safe(safe_title)
     output_path = os.path.join(output_dir, f"{safe_title}.{fmt}")
 
     with open(output_path, "wb") as out:
@@ -146,9 +162,26 @@ def decrypt_ncm(input_path: str, output_dir: str = None, progress_callback=None)
     image_path = None
     if image_data:
         ext = "png" if image_data[:4] == b"\x89PNG" else "jpg"
-        image_path = os.path.join(output_dir, f"{safe_name_safe(safe_title)}_cover.{ext}")
+        image_path = os.path.join(output_dir, f"{safe_title}_cover.{ext}")
         with open(image_path, "wb") as out:
             out.write(image_data)
+
+    metadata_written = False
+    try:
+        from .metadata import write_metadata
+        metadata_written = write_metadata(
+            output_path,
+            title=title,
+            artist=artist,
+            album=album,
+            album_artist=album_artist,
+            year=year,
+            track_number=track_number,
+            genre=genre,
+            image_data=image_data if image_data else None,
+        )
+    except Exception as e:
+        print(f"[ncm] 元数据写入失败: {e}")
 
     return {
         "output_path": output_path,
@@ -156,7 +189,12 @@ def decrypt_ncm(input_path: str, output_dir: str = None, progress_callback=None)
         "title": title,
         "artist": artist,
         "album": album,
+        "album_artist": album_artist,
+        "year": year,
+        "track_number": track_number,
+        "genre": genre,
         "image_path": image_path,
+        "metadata_written": metadata_written,
     }
 
 
