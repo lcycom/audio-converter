@@ -80,11 +80,11 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 <label>输出格式</label>
 <select id="outFormat" onchange="updateQualityVisibility()">
 <option value="original">保持原格式（仅解密）</option>
-<option value="mp3">MP3</option>
-<option value="flac">FLAC（无损）</option>
-<option value="ogg">OGG</option>
-<option value="wav">WAV（无损）</option>
-<option value="m4a">M4A (AAC)</option>
+<option value="mp3">MP3（有损·兼容性最好）</option>
+<option value="flac">FLAC（无损·音质最佳·推荐）</option>
+<option value="ogg">OGG（有损·体积小）</option>
+<option value="wav">WAV（无损·未压缩·体积大）</option>
+<option value="m4a">M4A/AAC（有损·苹果常用·体积小）</option>
 </select>
 </div>
 <div class="col" id="qualityCol">
@@ -140,6 +140,10 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 </div>
 <input type="file" id="fi" multiple style="display:none">
 <div class="files" id="fl" style="display:none"></div>
+<div id="batchBox" style="display:none;background:#fff;border-radius:12px;padding:16px;margin-top:16px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.1)">
+<button id="batchBtn" onclick="batchSaveAll()" style="width:100%;padding:14px;background:linear-gradient(135deg,#27ae60,#2ecc71);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer">⬇ 一键保存全部</button>
+<div style="font-size:12px;color:#999;margin-top:6px">全部处理完后点此批量保存；安卓会弹出系统面板，一次全部保存，无需逐个点</div>
+</div>
 </div>
 
 <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
@@ -228,6 +232,8 @@ dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag');ha
 document.getElementById('fi').addEventListener('change',e=>handleFiles(e.target.files));
 
 async function handleFiles(files){
+  pendingFiles=[];
+  updateBatchBox();
   const fl=document.getElementById('fl');
   fl.style.display='block';
   for(const f of files){
@@ -237,6 +243,7 @@ async function handleFiles(files){
     fl.appendChild(item);
     await processFile(f,item);
   }
+  updateBatchBox();
 }
 
 function setPct(item,pct){
@@ -311,6 +318,35 @@ function onOsChange(){
   if(el) el.textContent=names[os]+'：'+modes[os];
 }
 
+let pendingFiles=[];
+function updateBatchBox(){
+  const box=document.getElementById('batchBox');
+  const btn=document.getElementById('batchBtn');
+  if(!box)return;
+  if(pendingFiles.length>0){
+    box.style.display='block';
+    const total=pendingFiles.reduce(function(s,f){return s+f.blob.size;},0);
+    btn.textContent='⬇ 一键保存全部 ('+pendingFiles.length+' 个文件, 共 '+fmtSize(total)+')';
+  }else{box.style.display='none';}
+}
+async function batchSaveAll(){
+  if(pendingFiles.length===0)return;
+  const files=pendingFiles.map(function(f){return f.file;}).filter(Boolean);
+  if(files.length>0&&navigator.canShare&&navigator.canShare({files:files})){
+    try{ await navigator.share({files:files,title:'解密音频'}); return; }
+    catch(e){ if(e&&e.name==='AbortError')return; }
+  }
+  for(const f of pendingFiles){
+    try{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(f.blob);a.download=f.filename;
+      document.body.appendChild(a);a.click();
+      setTimeout(function(){try{document.body.removeChild(a);}catch(e){}},2000);
+    }catch(e){}
+    await new Promise(function(r){setTimeout(r,400);});
+  }
+}
+
 function downloadResult(item,data,filename){
   const ext=(filename.split('.').pop()||'').toLowerCase();
   const mime={'mp3':'audio/mpeg','flac':'audio/flac','ogg':'audio/ogg','wav':'audio/wav','m4a':'audio/mp4'}[ext]||'audio/mpeg';
@@ -318,6 +354,7 @@ function downloadResult(item,data,filename){
   const url=URL.createObjectURL(blob);
   let file=null;
   try{ if(typeof File!=='undefined'){ file=new File([blob],filename,{type:mime}); } }catch(e){}
+  if(data&&data.length>0){ pendingFiles.push({filename:filename,blob:blob,file:file}); }
 
   const btn=document.createElement('button');
   btn.textContent='⬇ 保存文件 ('+filename+', '+fmtSize(blob.size)+')';
