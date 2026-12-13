@@ -227,15 +227,15 @@ dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag');handleFiles(e.dataTransfer.files)});
 document.getElementById('fi').addEventListener('change',e=>handleFiles(e.target.files));
 
-function handleFiles(files){
+async function handleFiles(files){
   const fl=document.getElementById('fl');
   fl.style.display='block';
   for(const f of files){
     const item=document.createElement('div');
     item.className='file-item';
-    item.innerHTML=`<div class="name">${f.name} (${(f.size/1024/1024).toFixed(1)} MB)</div><div class="status work">处理中</div><div class="bar"><div class="fill"></div></div><div class="pct">0%</div>`;
+    item.innerHTML=`<div class="name">${f.name} (${(f.size/1024/1024).toFixed(1)} MB)</div><div class="status work">排队中</div><div class="bar"><div class="fill"></div></div><div class="pct">0%</div>`;
     fl.appendChild(item);
-    processFile(f,item);
+    await processFile(f,item);
   }
 }
 
@@ -412,22 +412,60 @@ function aesEcbDecrypt(k,d){
 }
 function findBytes(d,p,fromEnd){if(fromEnd){for(let i=d.length-p.length;i>=0;i--){let ok=1;for(let k=0;k<p.length;k++)if(d[i+k]!==p[k]){ok=0;break;}if(ok)return i;}return -1;}for(let i=0;i<=d.length-p.length;i++){let ok=1;for(let k=0;k<p.length;k++)if(d[i+k]!==p[k]){ok=0;break;}if(ok)return i;}return -1;}
 
-// ===== NCM =====
-function buildNcmKeystream(keyData){const kl=keyData.length;const S=new Uint8Array(256);for(let i=0;i<256;i++)S[i]=i;let j=0;for(let i=0;i<256;i++){j=(S[i]+j+keyData[i%kl])&0xFF;[S[i],S[j]]=[S[j],S[i]];}const st=new Uint8Array(256);for(let i=0;i<256;i++)st[i]=S[(S[i]+S[(i+S[i])&0xFF])&0xFF];return st;}
+// ===== NCM（按 taurusxin/ncmdump 权威实现修正）=====
+function buildNcmKeyBox(key){
+  const box=new Uint8Array(256);
+  for(let i=0;i<256;i++)box[i]=i;
+  let j=0;
+  for(let i=0;i<256;i++){
+    const swap=box[i];
+    const c=(swap+j+key[i%key.length])&0xff;
+    box[i]=box[c];box[c]=swap;j=c;
+  }
+  return box;
+}
+function b64ToBytes(b64){
+  const bin=atob(b64);
+  const r=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)r[i]=bin.charCodeAt(i);
+  return r;
+}
 function decryptNCM(buf){
-  if(String.fromCharCode.apply(null,Array.from(buf.slice(0,8)))!=='CTENFDAM')throw new Error('NCM格式错误');
-  let off=8;const kl=readU32(buf,off);off+=4;let kd=buf.slice(off,off+kl);off+=kl;
-  kd=kd.map(b=>b^0x64);kd=pkcs7Unpad(aesEcbDecrypt(hexToBytes('687A4852416D736F356B496E6261583A'),kd)).slice(17);
-  const stream=buildNcmKeystream(kd);
-  const ml=readU32(buf,off);off+=4;let meta={};
-  if(ml>0){let md=buf.slice(off,off+ml);off+=ml;md=md.map(b=>b^0x63);try{md=pkcs7Unpad(aesEcbDecrypt(hexToBytes('2333726B42696E476D6F436F6B46697A'),md)).slice(22);meta=JSON.parse(new TextDecoder().decode(md));}catch(e){meta={};}}else{off+=4;}
-  off+=4;off+=5;const rem=buf.slice(off);
-  let audio=rem;
-  if(rem[0]===0x89&&rem[1]===0x50){const p=findBytes(rem,[0x49,0x45,0x4E,0x44,0xAE,0x42,0x60,0x82],false);if(p>0)audio=rem.slice(p+12);}
-  else if(rem[0]===0xFF&&rem[1]===0xD8){const p=findBytes(rem,[0xFF,0xD9],true);if(p>0)audio=rem.slice(p+2);}
-  const dec=new Uint8Array(audio.length);for(let i=0;i<audio.length;i++)dec[i]=audio[i]^stream[(i+1)&0xFF];
-  let fmt=(meta.format||'mp3').toLowerCase();if(fmt!=='mp3'&&fmt!=='flac')fmt='mp3';
-  return {data:dec,format:detectFormat(dec)};
+  const magic=String.fromCharCode.apply(null,Array.from(buf.slice(0,8)));
+  if(magic!=='CTENFDAM')throw new Error('NCM格式错误');
+  let off=10;
+  const kl=readU32(buf,off);off+=4;
+  let kd=buf.slice(off,off+kl);off+=kl;
+  kd=kd.map(b=>b^0x64);
+  const CORE_KEY=hexToBytes('687A4852416D736F356B496E62617857');
+  const keyPlain=aesEcbDecrypt(CORE_KEY,kd).slice(17);
+  const box=buildNcmKeyBox(keyPlain);
+  const ml=readU32(buf,off);off+=4;
+  let meta={};
+  if(ml>0){
+    let md=buf.slice(off,off+ml);off+=ml;
+    try{
+      md=md.map(b=>b^0x63);
+      const b64=new TextDecoder().decode(md).slice(22);
+      const db=b64ToBytes(b64);
+      const META_KEY=hexToBytes('2331346C6A6B5F215C5D2630553C2728');
+      const dec=aesEcbDecrypt(META_KEY,db).slice(6);
+      meta=JSON.parse(new TextDecoder().decode(dec));
+    }catch(e){meta={};}
+  }
+  off+=5;
+  const coverFrameLen=readU32(buf,off);off+=4;
+  const imgLen=readU32(buf,off);off+=4;
+  if(imgLen>0)off+=imgLen;
+  const remain=coverFrameLen-imgLen;
+  if(remain>0)off+=remain;
+  const audio=buf.slice(off);
+  const dec=new Uint8Array(audio.length);
+  for(let i=0;i<audio.length;i++){
+    const j=(i+1)&0xff;
+    dec[i]=audio[i]^box[(box[j]+box[(box[j]+j)&0xff])&0xff];
+  }
+  return {data:dec,format:detectFormat(dec),meta:meta};
 }
 // ===== KGM（表补到256避免越界）=====
 const T_V1=new Uint8Array(256);[].concat([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x2C,0x68,0x61,0x6E,0x64,0x73,0x68,0x61,0x6B,0x65,0x64,0x69,0x6E,0x63,0x65,0x6E]).forEach((v,i)=>T_V1[i]=v);
