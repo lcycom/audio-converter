@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音频解密工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh}
+.login{display:flex;align-items:center;justify-content:center;min-height:100vh}
+.login-box{background:#fff;border-radius:16px;padding:40px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:360px;text-align:center}
+.login-box h1{font-size:24px;margin-bottom:8px}
+.login-box p{color:#999;margin-bottom:20px}
+.login-box input{width:100%;padding:12px;border:2px solid #e0e0e0;border-radius:8px;font-size:16px;outline:none}
+.login-box input:focus{border-color:#667eea}
+.login-box button{width:100%;padding:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:8px;font-size:16px;cursor:pointer;margin-top:12px}
+.app{display:none;padding:20px;max-width:900px;margin:0 auto}
+.header{background:#fff;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.header h1{color:#333;font-size:20px}
+.header .sub{color:#999;font-size:14px;margin-top:4px}
+.dropzone{background:#fff;border:3px dashed #ddd;border-radius:12px;padding:60px 20px;text-align:center;cursor:pointer;transition:.3s;margin-bottom:16px}
+.dropzone:hover,.dropzone.drag{border-color:#667eea;background:#f8f9ff}
+.dropzone .icon{font-size:64px;margin-bottom:12px}
+.dropzone .text{color:#666;font-size:16px}
+.dropzone .hint{color:#999;font-size:13px;margin-top:8px}
+.files{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.file-item{display:flex;align-items:center;padding:12px;border-bottom:1px solid #f0f0f0}
+.file-item:last-child{border-bottom:none}
+.file-item .name{flex:1;font-size:14px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-item .status{font-size:13px;color:#999;margin:0 12px}
+.file-item .status.done{color:#27ae60}
+.file-item .status.err{color:#e74c3c}
+.file-item .status.work{color:#f39c12}
+.file-item a{padding:6px 16px;background:#667eea;color:#fff;text-decoration:none;border-radius:6px;font-size:13px;white-space:nowrap}
+.file-item a:hover{opacity:.9}
+.bar{height:4px;background:#f0f0f0;border-radius:2px;margin-top:8px;overflow:hidden}
+.bar .fill{height:100%;background:linear-gradient(135deg,#667eea,#764ba2);transition:.3s;width:0}
+.disclaimer{background:#fff3cd;border:1px solid #ffeaa7;color:#856404;padding:12px;border-radius:8px;font-size:13px;margin-bottom:16px}
+.logout{float:right;color:#667eea;cursor:pointer;font-size:14px}
+</style>
+</head>
+<body>
+
+<div class="login" id="login">
+<div class="login-box">
+<h1>🎵 音频解密工具</h1>
+<p>请输入密码</p>
+<input type="password" id="pwd" placeholder="密码" onkeydown="if(event.key==='Enter')doLogin()">
+<button onclick="doLogin()">进入</button>
+<div id="lerr" style="color:#e74c3c;margin-top:8px;font-size:14px;display:none">密码错误</div>
+</div>
+</div>
+
+<div class="app" id="app">
+<div class="header">
+<span class="logout" onclick="document.getElementById('app').style.display='none';document.getElementById('login').style.display='flex'">退出</span>
+<h1>🎵 音频解密工具</h1>
+<div class="sub">支持 NCM / KGM / KGMA / VPR / QMC / MGG / MFLAC / KWM / XM — 纯浏览器离线运行</div>
+</div>
+<div class="disclaimer">
+⚠️ 仅供处理您本人合法获取的音频文件，请勿用于侵犯版权的用途。所有处理在浏览器本地完成，文件不会上传到任何服务器。
+</div>
+<div class="dropzone" id="dz" onclick="document.getElementById('fi').click()">
+<div class="icon">📁</div>
+<div class="text">点击或拖拽文件到此处</div>
+<div class="hint">支持多文件批量处理 · 解密后直接下载</div>
+</div>
+<input type="file" id="fi" multiple style="display:none">
+<div class="files" id="fl" style="display:none"></div>
+</div>
+
+<script>
+const PASSWORD="audio2026";
+
+function doLogin(){
+  if(document.getElementById('pwd').value===PASSWORD){
+    document.getElementById('login').style.display='none';
+    document.getElementById('app').style.display='block';
+  }else{
+    document.getElementById('lerr').style.display='block';
+  }
+}
+
+const dz=document.getElementById('dz');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+dz.addEventListener('drop',e=>{
+  e.preventDefault();dz.classList.remove('drag');
+  handleFiles(e.dataTransfer.files);
+});
+document.getElementById('fi').addEventListener('change',e=>handleFiles(e.target.files));
+
+function handleFiles(files){
+  const fl=document.getElementById('fl');
+  fl.style.display='block';
+  for(const f of files){
+    const item=document.createElement('div');
+    item.className='file-item';
+    item.innerHTML=`<div class="name">${f.name} (${(f.size/1024/1024).toFixed(1)} MB)</div><div class="status work">处理中</div>`;
+    fl.appendChild(item);
+    processFile(f,item);
+  }
+}
+
+async function processFile(file,item){
+  try{
+    const buf=new Uint8Array(await file.arrayBuffer());
+    const ext=file.name.toLowerCase().split('.').pop();
+    let result=null;
+
+    if(ext==='ncm') result=decryptNCM(buf);
+    else if(['kgm','kgma','vpr'].includes(ext)) result=decryptKGM(buf);
+    else if(['qmc','qmc0','qmcflac'].includes(ext)) result=decryptQMC(buf,ext);
+    else if(['mgg','mgg0','mflac','mflac0'].includes(ext)) result=decryptQMC(buf,ext);
+    else if(['kwm','kwe'].includes(ext)) result=decryptKWM(buf);
+    else if(['xm','xami'].includes(ext)) result=decryptXM(buf);
+    else throw new Error('不支持的格式: '+ext);
+
+    if(result){
+      const blob=new Blob([result.data],{type:'audio/'+result.format});
+      const url=URL.createObjectURL(blob);
+      const status=item.querySelector('.status');
+      status.className='status done';status.textContent='✅ 完成';
+      const a=document.createElement('a');
+      a.href=url;a.download=file.name.replace(/\.[^.]+$/,'')+'.'+result.format;
+      a.textContent='下载';
+      item.appendChild(a);
+    }
+  }catch(e){
+    const status=item.querySelector('.status');
+    status.className='status err';status.textContent='❌ '+e.message;
+  }
+}
+
+// ===== NCM 解密 =====
+function decryptNCM(buf){
+  if(buf[0]!==0x43||buf[1]!==0x54) throw new Error('NCM格式错误');
+  let offset=8;
+  const keyLen=readUint32LE(buf,offset);offset+=4;
+  const keyData=buf.slice(offset,offset+keyLen);offset+=keyLen;
+  const metaLen=readUint32LE(buf,offset);offset+=4;
+  let meta=null;
+  if(metaLen>0){
+    const metaData=buf.slice(offset,offset+metaLen);offset+=metaLen;
+    try{meta=JSON.parse(new TextDecoder().decode(metaData))}catch{}
+  }
+  const crc32=readUint32LE(buf,offset);offset+=4;
+  const imgLen=readUint32LE(buf,offset);offset+=4;
+  const imgData=buf.slice(offset,offset+imgLen);offset+=imgLen;
+  // 解密key
+  const coreKey=CryptoJS.enc.Hex.parse('687A4852466D57955B46696870504532');
+  const decrypted=CryptoJS.AES.decrypt(
+    CryptoJS.lib.CipherParams.create({ciphertext:CryptoJS.enc.Hex.parse(bytesToHex(keyData))}),
+    coreKey,{mode:CryptoJS.mode.ECB,padding:CryptoJS.pad.Pkcs7}
+  );
+  const keyBytes=hexToBytes(decrypted.toString(CryptoJS.enc.Hex));
+  // 构建S-box
+  const box=new Uint8Array(256);
+  for(let i=0;i<256;i++)box[i]=i;
+  let j=0;
+  for(let i=0;i<256;i++){
+    j=(box[i]+j+keyBytes[i%keyBytes.length])&0xff;
+    [box[i],box[j]]=[box[j],box[i]];
+  }
+  // 解密音频数据
+  const audioData=buf.slice(offset);
+  const result=new Uint8Array(audioData.length);
+  let k=0;
+  for(let i=0;i<audioData.length;i++){
+    k=(k+1)&0xff;
+    j=(j+box[k])&0xff;
+    [box[k],box[j]]=[box[j],box[k]];
+    result[i]=audioData[i]^box[(box[k]+box[j])&0xff];
+  }
+  // 判断格式
+  const format=(result[0]===0x66&&result[1]===0x4C&&result[2]===0x61)?'flac':'mp3';
+  return {data:result,format};
+}
+
+// ===== KGM/KGMA/VPR 解密 =====
+function decryptKGM(buf){
+  const header=[0x7C,0xD5,0x32,0xEB,0x86,0x02,0x5C,0x9B];
+  for(let i=0;i<header.length;i++){
+    if(buf[i]!==header[i]) throw new Error('KGM格式错误');
+  }
+  const fileBox=new Uint8Array(256);
+  for(let i=0;i<256;i++){
+    fileBox[i]=(i*0x37+0x37)&0xff;
+  }
+  const result=new Uint8Array(buf.length-1024);
+  for(let i=1024;i<buf.length;i++){
+    result[i-1024]=buf[i]^fileBox[(i-1024)&0xff];
+  }
+  const format=(result[0]===0x66&&result[1]===0x4C&&result[2]===0x61)?'flac':'mp3';
+  return {data:result,format};
+}
+
+// ===== QMC 解密 =====
+function decryptQMC(buf,ext){
+  const result=new Uint8Array(buf.length);
+  if(ext.startsWith('mflac')||ext.startsWith('mgg')){
+    // MGG/MFLAC: AES-128-ECB
+    const key=CryptoJS.enc.Utf8.parse('YGVlfrDEuFzwLKqR');
+    const words=CryptoJS.lib.WordArray.create(buf);
+    const decrypted=CryptoJS.AES.decrypt(
+      CryptoJS.lib.CipherParams.create({ciphertext:words}),
+      key,{mode:CryptoJS.mode.ECB,padding:CryptoJS.pad.NoPadding}
+    );
+    const decBytes=hexToBytes(decrypted.toString(CryptoJS.enc.Hex));
+    return {data:new Uint8Array(decBytes),format:ext.startsWith('mflac')?'flac':'mp3'};
+  }else{
+    // QMC0/QMC/QMCFLAC: XOR
+    const qmcKey=new Uint8Array([
+      0x7A,0x3A,0x6F,0x6D,0x4E,0x6F,0x6D,0x6F,0x6F,0x6D,0x6F,0x6D,0x6F,0x6D,0x6F,0x6D
+    ]);
+    for(let i=0;i<buf.length;i++){
+      result[i]=buf[i]^qmcKey[i%qmcKey.length];
+    }
+    const format=(result[0]===0x66&&result[1]===0x4C&&result[2]===0x61)?'flac':'mp3';
+    return {data:result,format};
+  }
+}
+
+// ===== KWM 解密 =====
+function decryptKWM(buf){
+  const result=new Uint8Array(buf.length-1024);
+  const key=new Uint8Array([0xC3,0x4A,0x53,0x6F,0x3D,0x19,0x08,0x41]);
+  for(let i=1024;i<buf.length;i++){
+    result[i-1024]=buf[i]^key[(i-1024)%key.length];
+  }
+  const format=(result[0]===0x66&&result[1]===0x4C&&result[2]===0x61)?'flac':'mp3';
+  return {data:result,format};
+}
+
+// ===== XM/XAMI 解密 =====
+function decryptXM(buf){
+  const result=new Uint8Array(buf.length);
+  for(let i=0;i<buf.length;i++){
+    result[i]=buf[i]^0x53;
+  }
+  const format=(result[0]===0x66&&result[1]===0x4C&&result[2]===0x61)?'flac':'mp3';
+  return {data:result,format};
+}
+
+// ===== 工具函数 =====
+function readUint32LE(buf,offset){
+  return buf[offset]|(buf[offset+1]<<8)|(buf[offset+2]<<16)|(buf[offset+3]<<24);
+}
+function bytesToHex(bytes){
+  return Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function hexToBytes(hex){
+  const r=new Uint8Array(hex.length/2);
+  for(let i=0;i<r.length;i++)r[i]=parseInt(hex.substr(i*2,2),16);
+  return r;
+}
+</script>
+</body>
+</html>
