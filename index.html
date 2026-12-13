@@ -276,7 +276,12 @@ async function processFile(file,item){
       setPct(item,100);
       if(!result.data||result.data.length===0) throw new Error('解密结果为空(0字节)，该文件可能不被支持');
       downloadResult(item,result.data,baseName+'.'+result.format);
-      status.className='status done';status.textContent='✅ 完成 ('+result.format+', '+fmtSize(result.data.length)+')';
+      let tag='';
+      if(result.meta&&result.meta.format){
+        tag=', 网易云标注:'+result.meta.format;
+        if((result.meta.format+'').toLowerCase()==='flac'&&result.format!=='flac')tag+='(伪无损:实际AAC)';
+      }
+      status.className='status done';status.textContent='✅ 完成 ('+result.format+tag+', '+fmtSize(result.data.length)+')';
     }else{
       status.textContent='加载引擎(约30MB)...';
       setPct(item,35);
