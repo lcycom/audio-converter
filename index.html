@@ -93,8 +93,25 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 <option value="128k">128 kbps（节省空间）</option>
 </select>
 </div>
+<div class="col">
+<label>音效</label>
+<select id="effect">
+<option value="none">无（关闭音效）</option>
+<option value="panorama">🌟 全景声 / 3D环绕</option>
+<option value="bass">🔊 超重低音</option>
+<option value="treble">🎵 高音清亮</option>
+<option value="hifi">✨ Hi-Fi高保真</option>
+<option value="vocal">🎤 纯净人声</option>
+<option value="concert">🎤 演唱会现场</option>
+<option value="ktv">🎙️ KTV效果</option>
+<option value="stereo">🎧 立体声扩展</option>
+<option value="warm">🔥 温暖音色</option>
+<option value="loudnorm">📢 音量增强</option>
+<option value="denoise">🔇 降噪</option>
+</select>
 </div>
-<div class="ffstatus" id="ffStatus">ℹ️ 选择"保持原格式"无需加载转换引擎；选择其他格式首次使用时需加载约30MB引擎</div>
+</div>
+<div class="ffstatus" id="ffStatus">ℹ️ 选择"保持原格式"+无音效 = 仅解密；其他选项首次使用需加载约30MB引擎</div>
 </div>
 
 <div class="dropzone" id="dz" onclick="document.getElementById('fi').click()">
@@ -112,6 +129,22 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 const PASSWORD="audio2026";
 let ffmpeg=null;
 let ffmpegLoading=false;
+
+// 音效预设（ffmpeg -af 滤镜）
+const EFFECTS={
+  'none':'',
+  'panorama':'haas=0.005:0.005:0.5:0.5:0.5:0.5',
+  'bass':'bass=g=10:f=100',
+  'treble':'treble=g=6:f=3000',
+  'hifi':'equalizer=f=60:t=q:w=1:g=3,equalizer=f=170:t=q:w=1:g=2,equalizer=f=600:t=q:w=1:g=-1,equalizer=f=3000:t=q:w=1:g=2,equalizer=f=6000:t=q:w=1:g=3,equalizer=f=12000:t=q:w=1:g=4,equalizer=f=16000:t=q:w=1:g=6',
+  'vocal':'equalizer=f=200:t=q:w=1:g=-5,equalizer=f=3000:t=q:w=1:g=5,equalizer=f=8000:t=q:w=1:g=-3',
+  'concert':'aecho=0.8:0.9:500:0.4,extrastereo=m=1.5',
+  'ktv':'aecho=0.7:0.6:300:0.3,equalizer=f=2000:t=q:w=2:g=3',
+  'stereo':'extrastereo=m=2',
+  'warm':'bass=g=5:f=150,aecho=0.5:0.6:200:0.1',
+  'loudnorm':'loudnorm=I=-16:TP=-1.5:LRA=11',
+  'denoise':'afftdn=nt=w'
+};
 
 function doLogin(){
   if(document.getElementById('pwd').value===PASSWORD){
@@ -204,16 +237,19 @@ async function processFile(file,item){
     else throw new Error('不支持的格式: '+ext);
 
     const outFormat=document.getElementById('outFormat').value;
+    const effect=document.getElementById('effect').value;
     const baseName=file.name.replace(/\.[^.]+$/,'');
+    const needFFmpeg=outFormat!=='original'||effect!=='none';
 
-    if(outFormat==='original'){
+    if(!needFFmpeg){
       downloadResult(item,result.data,baseName+'.'+result.format);
       status.className='status done';status.textContent='✅ 完成 ('+result.format+')';
     }else{
-      status.textContent='加载转换引擎...';
+      status.textContent='加载引擎...';
       await loadFFmpeg();
-      status.textContent='转换中...';
-      const converted=await convertAudio(result.data,result.format,outFormat,item);
+      status.textContent='处理中...';
+      const finalFormat=outFormat==='original'?result.format:outFormat;
+      const converted=await convertAudio(result.data,result.format,finalFormat,item,effect);
       downloadResult(item,converted.data,baseName+'.'+converted.format);
       status.className='status done';status.textContent='✅ 完成 ('+converted.format+')';
     }
@@ -231,7 +267,7 @@ function downloadResult(item,data,filename){
   item.appendChild(a);
 }
 
-async function convertAudio(inputData,inFormat,outFormat,item){
+async function convertAudio(inputData,inFormat,outFormat,item,effect){
   const inputName='input.'+inFormat;
   const outputName='output.'+outFormat;
   await ffmpeg.writeFile(inputName,inputData);
@@ -246,6 +282,9 @@ async function convertAudio(inputData,inFormat,outFormat,item){
     cmd.push('-codec:a','flac');
   }else if(outFormat==='wav'){
     cmd.push('-codec:a','pcm_s16le');
+  }
+  if(effect&&effect!=='none'&&EFFECTS[effect]){
+    cmd.push('-af',EFFECTS[effect]);
   }
   cmd.push('-y',outputName);
   ffmpeg.on('progress',({progress})=>{
