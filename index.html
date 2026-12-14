@@ -129,8 +129,15 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 <label>保存方式</label>
 <div id="saveMode" style="font-size:13px;color:#667eea;padding:11px 0">点「保存文件」弹出系统选择框，自选保存位置</div>
 </div>
+<div class="col">
+<label>声道（杜比全景声建议立体声）</label>
+<select id="channels">
+<option value="2">立体声（兼容所有设备·推荐）</option>
+<option value="keep">保持原样（保留全景声/多声道）</option>
+</select>
 </div>
-<div class="ffstatus" id="ffStatus">ℹ️ 选择"保持原格式"+无音效 = 仅解密；其他选项首次使用需加载约30MB引擎</div>
+</div>
+<div class="ffstatus" id="ffStatus">ℹ️ 仅解密=保持原格式+无音效(秒出)；杜比全景声 M4A 普通播放器不支持，想通用请选 MP3/FLAC + 立体声转码</div>
 </div>
 
 <div class="dropzone" id="dz" onclick="document.getElementById('fi').click()">
@@ -420,6 +427,8 @@ async function convertAudio(inputData,inFormat,outFormat,item,effect){
   if(effect&&effect!=='none'&&EFFECTS[effect]){
     cmd.push('-af',EFFECTS[effect]);
   }
+  const chEl=document.getElementById('channels');
+  if(chEl&&chEl.value==='2') cmd.push('-ac','2');
   cmd.push('-y',outputName);
   ffmpeg.on('progress',({progress})=>{
     const p=50+Math.round(Math.min(1,progress)*50);
