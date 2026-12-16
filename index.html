@@ -216,9 +216,11 @@ async function loadFFmpeg(){
     const {FFmpeg}=FFmpegWASM;
     const {toBlobURL}=FFmpegUtil;
     ffmpeg=new FFmpeg();
+    const ffbase='https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/';
     await ffmpeg.load({
       coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),
-      wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')
+      wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm'),
+      classWorkerURL:await toBlobURL(ffbase+'814.ffmpeg.js','text/javascript')
     });
     st.className='ffstatus loaded';
     st.textContent='✅ 转换引擎已加载，可快速转换';
