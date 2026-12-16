@@ -153,8 +153,7 @@ body{font-family:system-ui,'Microsoft YaHei',sans-serif;background:linear-gradie
 </div>
 </div>
 
-<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
-<script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+<script src="ffmpeg/ffmpeg.js"></script>
 <script>
 const PASSWORD="audio2026";
 let ffmpeg=null;
@@ -214,13 +213,12 @@ async function loadFFmpeg(){
     }
     if(typeof FFmpegWASM==='undefined') throw new Error('引擎脚本加载超时');
     const {FFmpeg}=FFmpegWASM;
-    const {toBlobURL}=FFmpegUtil;
     ffmpeg=new FFmpeg();
-    const ffbase='https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/';
+    const fb=new URL('ffmpeg/',location.href).href;
     await ffmpeg.load({
-      coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),
-      wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm'),
-      classWorkerURL:await toBlobURL(ffbase+'814.ffmpeg.js','text/javascript')
+      coreURL:fb+'ffmpeg-core.js',
+      wasmURL:fb+'ffmpeg-core.wasm',
+      classWorkerURL:fb+'814.ffmpeg.js'
     });
     st.className='ffstatus loaded';
     st.textContent='✅ 转换引擎已加载，可快速转换';
